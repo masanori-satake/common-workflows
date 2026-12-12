@@ -27,6 +27,17 @@ jobs:
   security:
     name: '共通セキュリティスキャン実行 (Execute Base Security)'
     uses: masanori-satake/common-workflows/.github/workflows/base-security.yml@v1
-    # 依存ゼロ・lockfile 無しのプロジェクトでは npm audit を無効化する:
-    # with:
-    #   run_npm_audit: false
+    with:
+      # OSV-Scanner が JavaScript で読めるのは lockfile のみのため、
+      # package-lock.json を明示的にスキャン対象へ含める。
+      # devDependencies の除外ルールは .github/osv-scanner.toml に定義している。
+      # ファイルが無い場合は base-security 側が共通の既定設定を用意する。
+      # lockfile が無い場合も base-security 側が空の lockfile を用意する。
+      osv_scan_args: |-
+        --config=./.github/osv-scanner.toml
+        --recursive
+        ./projects
+        ./package.json
+        ./package-lock.json
+      # 依存ゼロ・lockfile 無しのプロジェクトでは npm audit を無効化する:
+      # run_npm_audit: false

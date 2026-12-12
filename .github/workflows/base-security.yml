@@ -12,7 +12,11 @@ name: '共通セキュリティスキャン (Base Security)'
 #                         呼び出し側が --config で指定する .github/osv-scanner.toml が
 #                         リポジトリに無い場合は、共通の既定設定（devDependencies を
 #                         合否判定から除外）を自動で用意してからスキャンする
-#   - OSV スキャン対象  : ./projects と ./package.json（再帰）
+#   - OSV スキャン対象  : ./projects と ./package.json / ./package-lock.json（再帰）
+#                         OSV-Scanner が JavaScript で読めるのは lockfile のみで、
+#                         package.json 単体は対象外。lockfile を含めないと
+#                         スキャン対象0件で成功してしまうため、既定引数に含める。
+#                         lockfile が無いリポジトリでは空の lockfile を用意する
 #
 # 注意: 旧実装の `npm audit --if-present` は npm audit に存在しないフラグのため
 #       常に失敗していた。本ファイルで削除済み。
@@ -47,13 +51,15 @@ on:
         type: boolean
         default: true
       osv_scan_args:
-        description: 'OSV-Scanner のスキャン引数（統一値: ./projects と ./package.json を再帰）'
+        description: 'OSV-Scanner のスキャン引数（統一値: 既定設定と ./projects、./package.json、./package-lock.json を再帰）'
         required: false
         type: string
         default: |-
+          --config=./.github/osv-scanner.toml
           --recursive
           ./projects
           ./package.json
+          ./package-lock.json
 
 jobs:
   audit:
@@ -103,8 +109,15 @@ jobs:
       # ファイルが無いリポジトリではスキャナが起動できずに失敗していた。
       # 無い場合は共通の既定設定を用意し、スキャンが必ず動くようにする。
       # ファイルがあるリポジトリでは何もしない（その設定がそのまま使われる）。
+      # 同様に、既定引数が指す package-lock.json が無いリポジトリ
+      # （依存ゼロで lockfile を持たないもの）では、存在しないファイルを
+      # 指定してスキャナが失敗しないよう、空の lockfile を用意する。
       - name: 'OSV-Scanner 設定の用意 (Ensure OSV-Scanner Config)'
         run: |
+          if [ ! -f package-lock.json ]; then
+            echo '::notice::package-lock.json が無いため、空の lockfile を用意します'
+            printf '%s\n' '{"lockfileVersion":3,"packages":{}}' > package-lock.json
+          fi
           if [ ! -f .github/osv-scanner.toml ]; then
             echo '::notice::.github/osv-scanner.toml が無いため、共通の既定設定を使用します'
             mkdir -p .github
