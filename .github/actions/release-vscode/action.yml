@@ -116,9 +116,9 @@ runs:
       if: ${{ inputs.create_github_release == 'true' }}
       uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
       env:
-        GITHUB_TOKEN: ${{ inputs.github_token }}
         PACKAGE_PATH: ${{ steps.vsix_info.outputs.vsix_path }}
       with:
+        token: ${{ inputs.github_token }}
         tag_name: ${{ steps.get_version.outputs.tag }}
         name: ${{ steps.get_version.outputs.tag }}
         target_commitish: ${{ github.sha }}
