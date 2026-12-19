@@ -1,0 +1,126 @@
+name: 'VSCode拡張機能リリース (Release VSCode Extension via OIDC)'
+description: 'MarketplaceへTrusted Publishing（OIDC）で公開し、Open VSX公開とGitHub Release作成を行うcomposite action'
+
+# Marketplace Trusted Publishing は OIDC トークンの job_workflow_ref で照合するため、
+# 再利用ワークフロー（base-release-vscode.yml）経由では policy（各リポジトリ +
+# caller ワークフローファイル名）に一致しない。composite action は caller の
+# ジョブ内で実行されるため job_workflow_ref が caller を指し、OIDC が成立する。
+# caller 側の前提:
+#   permissions: { contents: write, id-token: write }
+#   Marketplace policy: Repository=<各リポジトリ>, Workflow=release-package.yml,
+#                       Environment=空欄
+# Open VSX は当面 OVSX_PAT（inputs.ovsx_pat）を使う。
+
+inputs:
+  node_version:
+    description: '使用するNode.jsのバージョン（vsce 4.1.1 は Node.js 22 以上が必要）'
+    required: false
+    default: '22'
+  publish_marketplace:
+    description: 'Visual Studio Marketplace へ公開するか'
+    required: false
+    default: 'true'
+  publish_ovsx:
+    description: 'Open VSX Registry へ公開するか'
+    required: false
+    default: 'true'
+  create_github_release:
+    description: 'GitHub Release を作成するか'
+    required: false
+    default: 'true'
+  run_test:
+    description: '公開前に単体テストを実行するか'
+    required: false
+    default: 'true'
+  ovsx_pat:
+    description: 'Open VSX Registry 公開用 PAT'
+    required: false
+    default: ''
+  github_token:
+    description: 'GitHub Release 作成用トークン'
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: 'コードのチェックアウト (Checkout Code)'
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+
+    - name: 'Node.js環境のセットアップ (Setup Node.js)'
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node_version }}
+        cache: 'npm'
+
+    - name: '依存関係のインストール (Install Dependencies)'
+      shell: bash
+      run: npm ci
+
+    - name: '公開前テストの実行 (Test before Publish, wrapped with xvfb)'
+      if: ${{ inputs.run_test == 'true' }}
+      shell: bash
+      run: xvfb-run --auto-servernum npm test
+
+    - name: 'VSIXパッケージの作成 (Package Extension as .vsix)'
+      shell: bash
+      run: npx --yes @vscode/vsce@4.1.1 package --no-git-tag-version
+
+    - name: 'VSIXファイルパスの特定 (Determine VSIX File Path)'
+      id: vsix_info
+      shell: bash
+      run: |
+        VSIX_PATH=$(ls *.vsix | head -n 1)
+        echo "vsix_path=${VSIX_PATH}" >> "$GITHUB_OUTPUT"
+
+    - name: 'Visual Studio Marketplace へOIDC公開 (Publish to VS Marketplace with OIDC)'
+      if: ${{ inputs.publish_marketplace == 'true' }}
+      shell: bash
+      env:
+        PACKAGE_PATH: ${{ steps.vsix_info.outputs.vsix_path }}
+      # Marketplace 側が一時的に unavailable（HTML応答）を返すことがあるため
+      # 最大3回まで再試行する（AgentLED-Solo 試行で実測）。vsce の再実行ごとに
+      # 新しい OIDC トークンを取得・交換するので単回交換の制約に触れない。
+      run: |
+        for attempt in 1 2 3; do
+          if npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "$PACKAGE_PATH" --skip-duplicate; then
+            exit 0
+          fi
+          echo "OIDC公開に失敗（試行 ${attempt}/3）"
+          if [ "$attempt" -lt 3 ]; then
+            sleep $((attempt * 30))
+          fi
+        done
+        exit 1
+
+    - name: 'Open VSX Registry へ公開 (Publish to Open VSX)'
+      if: ${{ inputs.publish_ovsx == 'true' }}
+      shell: bash
+      env:
+        OVSX_PAT: ${{ inputs.ovsx_pat }}
+        PACKAGE_PATH: ${{ steps.vsix_info.outputs.vsix_path }}
+      run: |
+        npx ovsx publish "$PACKAGE_PATH" -p "$OVSX_PAT" --no-dependencies --skip-duplicate
+
+    - name: 'バージョン情報の取得 (Get Version)'
+      id: get_version
+      shell: bash
+      run: |
+        VERSION=$(node -p "require('./package.json').version")
+        echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+        echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+
+    - name: 'GitHub Releaseの作成とVSIX添付 (Create GitHub Release)'
+      if: ${{ inputs.create_github_release == 'true' }}
+      uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+        PACKAGE_PATH: ${{ steps.vsix_info.outputs.vsix_path }}
+      with:
+        tag_name: ${{ steps.get_version.outputs.tag }}
+        name: ${{ steps.get_version.outputs.tag }}
+        target_commitish: ${{ github.sha }}
+        files: "${{ env.PACKAGE_PATH }}"
+        generate_release_notes: true
