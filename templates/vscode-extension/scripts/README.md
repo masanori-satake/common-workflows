@@ -16,7 +16,8 @@ CI 上で実行します。また pre-commit フックがローカルで同じ�
 | `check-version.js` | 複数ファイルの版整合性検査 ＋ VSIX 関連性フィルタ付き版バンプ検査 | `base-ci-vscode.yml` が `node scripts/check-version.js --check-bump` を実行 |
 | `update-version.js` | package.json / package-lock.json / README.md / CHANGELOG.md の版を一括更新し、最後に `check-version.js` で検証 | ローカル `npm run update-version` から呼ぶ（ワークフロー未使用） |
 | `check-readme-anchors.js` | README.md の `##` / `###` 見出しへの ASCII ID（`<a id="...">`）付け忘れ、ページ内リンク先の不一致、ID の重複を検査 | `package.json` の `lint` から `npm run check-readme-anchors` で呼ぶ（`base-ci-vscode.yml` の Lint ステップで実行される） |
-| `run-pre-commit-check.sh` | pre-commit フック用エントリ（`check-version.js --check-bump` と `check-readme-anchors.js` を呼ぶ） | `.pre-commit-config.yaml` の local hook から呼ぶ |
+| `run-pre-commit-check.sh` | pre-commit フック用エントリ（`check-version.js --check-bump` を呼ぶ。pre-commit.ci では `ci.skip` でスキップ） | `.pre-commit-config.yaml` の `check-version` hook から呼ぶ |
+| `run-readme-anchor-check.sh` | pre-commit フック用エントリ（`check-readme-anchors.js` を呼ぶ） | `.pre-commit-config.yaml` の `check-readme-anchors` hook から呼ぶ（pre-commit.ci でも実行） |
 
 ## 編集箇所
 
