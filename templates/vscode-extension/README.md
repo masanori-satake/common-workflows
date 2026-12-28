@@ -58,7 +58,8 @@
 | `scripts/check-version.js` | 版整合性 ＋ 版バンプ検査（正本テンプレート・編集不要） |
 | `scripts/update-version.js` | 版一括更新（★ VSIX ファイル名正規表現を編集） |
 | `scripts/check-readme-anchors.js` | README のページ内リンク・見出し ID 検査（正本テンプレート・編集不要） |
-| `scripts/run-pre-commit-check.sh` | pre-commit フック用エントリ（正本テンプレート・編集不要） |
+| `scripts/run-pre-commit-check.sh` | pre-commit フック用エントリ・版バンプ検査（正本テンプレート・編集不要） |
+| `scripts/run-readme-anchor-check.sh` | pre-commit フック用エントリ・READMEアンカー検査（正本テンプレート・編集不要） |
 | `scripts/README.md` | スクリプトの役割と編集指針 |
 | `.pre-commit-config.yaml` | pre-commit フック定義（正本テンプレート・編集不要） |
 | `package.json` | スターター用 npm scripts 定義 |
